@@ -1,5 +1,6 @@
 export type IdentifierType = 'CIN' | 'LLPIN' | 'Unknown'
-export type ResultStatus = 'Valid format' | 'Invalid format' | 'Needs review'
+export type ResultStatus = 'Valid' | 'Valid with warning' | 'Invalid'
+
 export type DecodedField = {
   label: string
   value: string
@@ -14,6 +15,8 @@ export type IdentifierResult = {
   status: ResultStatus
   fields: DecodedField[]
   messages: string[]
+  problemPositions: number[]
+  suggestedCorrection: string | null
   duplicateCount: number
 }
 
@@ -22,203 +25,236 @@ export type ValidationBatch = {
   error: string | null
 }
 
-const STATE_CODES: Record<string, string> = {
-  AN: 'Andaman and Nicobar Islands',
-  AP: 'Andhra Pradesh',
-  AR: 'Arunachal Pradesh',
-  AS: 'Assam',
-  BR: 'Bihar',
-  CH: 'Chandigarh',
-  CG: 'Chhattisgarh',
-  CT: 'Chhattisgarh (legacy code)',
-  DD: 'Daman and Diu (legacy code)',
-  DN: 'Dadra and Nagar Haveli (legacy code)',
-  DL: 'Delhi',
-  GA: 'Goa',
-  GJ: 'Gujarat',
-  HR: 'Haryana',
-  HP: 'Himachal Pradesh',
-  JK: 'Jammu and Kashmir',
-  JH: 'Jharkhand',
-  KA: 'Karnataka',
-  KL: 'Kerala',
-  LA: 'Ladakh',
-  LD: 'Lakshadweep',
-  MP: 'Madhya Pradesh',
-  MH: 'Maharashtra',
-  MN: 'Manipur',
-  ML: 'Meghalaya',
-  MZ: 'Mizoram',
-  NL: 'Nagaland',
-  OD: 'Odisha',
-  OR: 'Odisha (legacy code)',
-  PY: 'Puducherry',
-  PB: 'Punjab',
-  RJ: 'Rajasthan',
-  SK: 'Sikkim',
-  TN: 'Tamil Nadu',
-  TG: 'Telangana',
-  TS: 'Telangana (alternate code)',
-  TR: 'Tripura',
-  UP: 'Uttar Pradesh',
-  UK: 'Uttarakhand',
-  UR: 'Uttarakhand (legacy code)',
-  WB: 'West Bengal',
+type CheckResult = {
+  fields: DecodedField[]
+  problems: string[]
+  problemPositions: number[]
+  warnings: string[]
 }
+
+const STATE_CODES = new Set([
+  'AN', 'AP', 'AR', 'AS', 'BR', 'CG', 'CH', 'CT', 'DD', 'DL', 'DN', 'GA',
+  'GJ', 'HP', 'HR', 'JH', 'JK', 'KA', 'KL', 'LA', 'LD', 'MH', 'ML', 'MN',
+  'MP', 'MR', 'MZ', 'NL', 'OD', 'OR', 'PB', 'PN', 'PY', 'RJ', 'SK', 'TG',
+  'TN', 'TR', 'TS', 'TZ', 'UK', 'UP', 'UR', 'UT', 'UW', 'WB', 'WR', 'DC',
+  'ME',
+])
+
+const LEGACY_STATE_CODES = new Set(['OR', 'UR', 'CT', 'UT'])
 
 const COMPANY_TYPES: Record<string, string> = {
-  FLC: 'Public limited foreign company incorporated in India',
-  FTC: 'Private limited foreign company incorporated in India',
-  GAP: 'Guarantee and association company (public)',
-  GAT: 'Guarantee and association company (private)',
-  GOI: 'Union Government company',
-  NPL: 'Section 8 / not-for-profit company',
+  PLC: 'Public limited company',
+  PTC: 'Private limited company',
   OPC: 'One Person Company',
-  PLC: 'Public limited Indian non-government company',
-  PTC: 'Private limited Indian non-government company',
+  NPL: 'Not-for-profit company',
+  FTC: 'Foreign company (private)',
+  FLC: 'Foreign company (public)',
+  GOI: 'Union Government company',
   SGC: 'State Government company',
-  ULL: 'Unlimited liability public company',
-  ULT: 'Unlimited liability private company',
+  GAP: 'Guarantee company (public)',
+  GAT: 'Guarantee company (private)',
+  ULL: 'Unlimited liability company (public)',
+  ULT: 'Unlimited liability company (private)',
 }
 
-// Verified against the MoSPI NIC-2008 publication. This initial local set is
-// intentionally small; codes outside it are Needs review, not Invalid.
-const NIC_2008_CODES: Record<string, string> = {
-  '62011': 'Writing, modifying, and testing computer programs for clients',
-  '62012': 'Web-page designing',
-  '62013': 'Software support and maintenance',
-  '62020': 'Computer consultancy and computer facilities management',
+function normalize(value: string) {
+  return value.replace(/\s/g, '').toUpperCase()
 }
-// Source: MoSPI, National Industrial Classification 2008 (official publication).
-// Only these entries have been verified for the prototype. Other five-digit
-// values remain Needs review until the complete reference has been loaded.
-export const nicReference = {
-  standard: 'NIC-2008',
-  sourceUrl: 'https://mospi.gov.in/sites/default/files/main_menu/national_industrial_classification/nic_2008_17apr09.pdf',
-  retrievedOn: '2026-12-29',
-  coverage: 'partial',
-} as const
-
-const trimAndNormalize = (value: string) => value.trim().toUpperCase()
 
 function detectType(normalized: string): IdentifierType {
-  if (normalized.length === 21 || /^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}/.test(normalized)) return 'CIN'
-  if (/^[A-Z]{3}-\d{4}$/.test(normalized)) return 'LLPIN'
-  if (normalized.includes('-') || /^[A-Z]{3}\d{4}$/.test(normalized)) return 'LLPIN'
+  if (/^[LU]/.test(normalized) && !normalized.includes('-') && normalized.length >= 18 && normalized.length <= 24) return 'CIN'
+  if (/^[A-Z0-9@]{2,4}-[A-Z0-9@]{3,5}$/.test(normalized)) return 'LLPIN'
+  if (/^[A-Z0-9@]{3}\d{4}$/.test(normalized)) return 'LLPIN'
   return 'Unknown'
 }
 
-function validateCIN(normalized: string): Pick<IdentifierResult, 'status' | 'fields' | 'messages'> {
-  const fields: DecodedField[] = []
-  const messages: string[] = []
-  let needsReview = false
+function addProblem(check: CheckResult, message: string, positions: number[]) {
+  check.problems.push(message)
+  check.problemPositions.push(...positions)
+}
+
+function validateCIN(normalized: string): CheckResult {
+  const check: CheckResult = { fields: [], problems: [], problemPositions: [], warnings: [] }
 
   if (normalized.length !== 21) {
-    return {
-      status: 'Invalid format',
-      fields,
-      messages: [`CIN must contain exactly 21 characters. We found ${normalized.length}.`],
+    check.problems.push(`This CIN has ${normalized.length} characters; it needs 21.`)
+    if (normalized.length > 21) {
+      check.problemPositions.push(...Array.from({ length: normalized.length - 21 }, (_, index) => index + 22))
     }
+  }
+  const invalidCharacters = [...normalized.matchAll(/[^A-Z0-9]/g)]
+  if (invalidCharacters.length) {
+    addProblem(check, 'A CIN can contain only letters and digits.', invalidCharacters.map((match) => (match.index ?? 0) + 1))
   }
 
   const listing = normalized.slice(0, 1)
-  const nic = normalized.slice(1, 6)
+  const industry = normalized.slice(1, 6)
   const state = normalized.slice(6, 8)
   const year = normalized.slice(8, 12)
   const companyType = normalized.slice(12, 15)
   const registration = normalized.slice(15, 21)
 
-  fields.push({ label: 'Listing status', value: listing, meaning: listing === 'L' ? 'Listed' : listing === 'U' ? 'Unlisted' : undefined })
-  fields.push({ label: 'NIC / industry code', value: nic, meaning: NIC_2008_CODES[nic] })
-  fields.push({ label: 'State code', value: state, meaning: STATE_CODES[state] })
-  fields.push({ label: 'Incorporation year', value: year, meaning: /^\d{4}$/.test(year) ? year : undefined })
-  fields.push({ label: 'Company type', value: companyType, meaning: COMPANY_TYPES[companyType] })
-  fields.push({ label: 'ROC registration number', value: registration, meaning: /^\d{6}$/.test(registration) ? 'Six-digit registration number' : undefined })
-
-  if (listing !== 'L' && listing !== 'U') {
-    messages.push(`CIN character 1 must be L or U. We found “${listing}”.`)
-  }
-  if (!/^\d{5}$/.test(nic)) {
-    messages.push(`CIN characters 2–6 must be five digits. Check the industry code: “${nic}”.`)
-  } else if (!NIC_2008_CODES[nic]) {
-    needsReview = true
-    messages.push(`NIC code “${nic}” has the expected five-digit shape, but we couldn't confirm its meaning. Check the code against an authoritative reference.`)
-  }
-  if (!/^[A-Z]{2}$/.test(state)) {
-    messages.push(`CIN characters 7–8 must be a two-letter state code. Check “${state}”.`)
-  } else if (!STATE_CODES[state]) {
-    messages.push(`State code “${state}” is not in the recognized state/UT code list. Check CIN characters 7–8.`)
-  }
-  if (!/^\d{4}$/.test(year)) {
-    messages.push(`CIN characters 9–12 must be a four-digit incorporation year. Check “${year}”.`)
-  } else if (year === '0000') {
-    messages.push('CIN incorporation year cannot be 0000. Check characters 9–12.')
-  } else if (Number(year) > new Date().getFullYear()) {
-    messages.push(`Incorporation year ${year} is in the future. Check CIN characters 9–12.`)
-  }
-  if (!/^[A-Z]{3}$/.test(companyType)) {
-    messages.push(`CIN characters 13–15 must be a three-letter company type code. Check “${companyType}”.`)
-  } else if (!COMPANY_TYPES[companyType]) {
-    needsReview = true
-    messages.push(`Company type code “${companyType}” has the expected three-letter shape, but we couldn't confidently identify it. Check the code against an authoritative reference.`)
-  }
-  if (!/^\d{6}$/.test(registration)) {
-    messages.push(`CIN characters 16–21 must be six digits. Check “${registration}”.`)
+  if (listing === 'L' || listing === 'U') {
+    check.fields.push({ label: 'Listing status', value: listing, meaning: listing === 'L' ? 'Listed' : 'Unlisted' })
+  } else {
+    addProblem(check, 'The first CIN character must be L or U.', normalized.length ? [1] : [])
   }
 
-  const invalid = messages.some((message) =>
-    message.startsWith('CIN character 1') ||
-    message.startsWith('CIN characters 2–6') ||
-    message.startsWith('CIN characters 7–8') ||
-    message.startsWith('State code') ||
-    message.startsWith('CIN characters 9–12') ||
-    message.startsWith('CIN incorporation year') ||
-    message.startsWith('Incorporation year') ||
-    message.startsWith('CIN characters 13–15') ||
-    message.startsWith('CIN characters 16–21'),
-  )
-
-  return {
-    status: invalid ? 'Invalid format' : needsReview ? 'Needs review' : 'Valid format',
-    fields,
-    messages: messages.length ? messages : ['All checks available for this identifier passed. This does not confirm an MCA record.'],
+  if (/^\d{5}$/.test(industry)) {
+    check.fields.push({ label: 'Industry code', value: industry })
+  } else {
+    addProblem(check, 'CIN characters 2–6 must be five digits.', Array.from({ length: Math.min(5, Math.max(0, normalized.length - 1)) }, (_, index) => index + 2))
   }
-}
 
-function validateLLPIN(normalized: string): Pick<IdentifierResult, 'status' | 'fields' | 'messages'> {
-  if (!/^[A-Z]{3}-\d{4}$/.test(normalized)) {
-    return {
-      status: 'Invalid format',
-      fields: [],
-      messages: ['LLPIN must follow the pattern AAA-0000: three letters, a hyphen, and four digits.'],
+  if (/^[A-Z]{2}$/.test(state) && STATE_CODES.has(state)) {
+    check.fields.push({ label: 'State', value: state })
+  } else {
+    addProblem(check, `State code “${state}” at characters 7–8 is not valid.`, [7, 8].filter((position) => position <= normalized.length))
+  }
+
+  if (/^\d{4}$/.test(year) && Number(year) >= 1850 && Number(year) <= new Date().getFullYear()) {
+    check.fields.push({ label: 'Year of incorporation', value: year })
+  } else if (!/^\d{4}$/.test(year)) {
+    addProblem(check, 'CIN characters 9–12 must be a four-digit year.', [9, 10, 11, 12].filter((position) => position <= normalized.length))
+  } else if (Number(year) < 1850) {
+    addProblem(check, `Year ${year} is before 1850; check CIN characters 9–12.`, [9, 10, 11, 12])
+  } else {
+    addProblem(check, `Year ${year} is after the current year; check CIN characters 9–12.`, [9, 10, 11, 12])
+  }
+
+  if (COMPANY_TYPES[companyType]) {
+    check.fields.push({ label: 'Company type', value: companyType, meaning: COMPANY_TYPES[companyType] })
+  } else {
+    addProblem(check, `Company type “${companyType}” at characters 13–15 is not recognized.`, [13, 14, 15].filter((position) => position <= normalized.length))
+  }
+
+  if (/^\d{6}$/.test(registration) && !/^0{6}$/.test(registration)) {
+    check.fields.push({ label: 'Registration number', value: registration })
+  } else if (!/^\d{6}$/.test(registration)) {
+    addProblem(check, 'CIN characters 16–21 must be six digits.', [16, 17, 18, 19, 20, 21].filter((position) => position <= normalized.length))
+  } else {
+    addProblem(check, 'The registration number cannot be all zeros.', [16, 17, 18, 19, 20, 21])
+  }
+
+  if (check.problems.length === 0) {
+    if (listing === 'L' && (companyType === 'OPC' || companyType === 'PTC')) {
+      check.warnings.push(`Please recheck the listing status and company type: ${listing} and ${companyType}.`)
+    }
+    if (LEGACY_STATE_CODES.has(state)) {
+      check.warnings.push(`Please recheck state code ${state}; it is an older code.`)
     }
   }
 
-  return {
-    status: 'Valid format',
-    fields: [
-      { label: 'Letter segment', value: normalized.slice(0, 3) },
-      { label: 'Numeric segment', value: normalized.slice(4, 8) },
-    ],
-    messages: [
-      'All checks available for this identifier passed. This does not confirm an MCA record.',
-      'LLPIN pattern recognized. Segment meanings are not decoded in this version.',
-    ],
+  return check
+}
+
+function validateLLPIN(normalized: string): CheckResult {
+  const check: CheckResult = { fields: [], problems: [], problemPositions: [], warnings: [] }
+  const letters = normalized.slice(0, 3)
+  const digits = normalized.slice(4, 8)
+
+  if (!/^[A-Z]{3}-\d{4}$/.test(normalized)) {
+    check.problems.push('An LLPIN must have three letters, a hyphen, and four digits (AAA-0000).')
+    if (!/^[A-Z]{3}$/.test(letters)) {
+      for (let index = 0; index < Math.min(3, normalized.length); index += 1) {
+        if (!/[A-Z]/.test(normalized[index])) check.problemPositions.push(index + 1)
+      }
+      if (normalized.length < 3) check.problemPositions.push(...Array.from({ length: 3 - normalized.length }, (_, index) => normalized.length + index + 1))
+    }
+    if (normalized[3] !== '-') check.problemPositions.push(4)
+    if (!/^\d{4}$/.test(digits)) {
+      for (let index = 4; index < Math.min(8, normalized.length); index += 1) {
+        if (!/\d/.test(normalized[index])) check.problemPositions.push(index + 1)
+      }
+      if (normalized.length < 8) check.problemPositions.push(...Array.from({ length: 8 - normalized.length }, (_, index) => normalized.length + index + 1))
+    }
+  } else if (/^0{4}$/.test(digits)) {
+    check.problems.push('The LLPIN number cannot be all zeros.')
+    check.problemPositions.push(5, 6, 7, 8)
   }
+
+  check.fields.push({ label: 'Listing status', value: 'Not applicable' })
+  check.fields.push({ label: 'State', value: 'Not in LLPIN' })
+  check.fields.push({ label: 'Year of incorporation', value: 'Not in LLPIN' })
+  check.fields.push({ label: 'Company type', value: 'Not in LLPIN' })
+
+  return check
+}
+
+function checkCandidate(normalized: string, type: IdentifierType): CheckResult {
+  return type === 'CIN' ? validateCIN(normalized) : validateLLPIN(normalized)
+}
+
+const AMBIGUOUS_CHARACTERS: Record<string, string> = {
+  O: '0',
+  '0': 'O',
+  I: '1',
+  '1': 'I',
+  S: '5',
+  '5': 'S',
+  B: '8',
+  '8': 'B',
+  '@': 'A',
+  A: '@',
+}
+
+function suggestCorrection(normalized: string, type: IdentifierType): string | null {
+  if (type === 'Unknown') return null
+
+  const suggestions = new Set<string>()
+  for (let index = 0; index < normalized.length; index += 1) {
+    const replacement = AMBIGUOUS_CHARACTERS[normalized[index]]
+    if (!replacement) continue
+
+    const candidate = `${normalized.slice(0, index)}${replacement}${normalized.slice(index + 1)}`
+    const candidateType = detectType(candidate)
+    if (candidateType !== 'Unknown' && checkCandidate(candidate, candidateType).problems.length === 0) {
+      suggestions.add(candidate)
+    }
+  }
+
+  return suggestions.size === 1 ? [...suggestions][0] : null
 }
 
 function validateOne(original: string, lineNumber: number): IdentifierResult {
-  const normalized = trimAndNormalize(original)
+  const normalized = normalize(original)
   const type = detectType(normalized)
-  const common = { lineNumber, original, normalized, type, duplicateCount: 1 }
+  const common = {
+    lineNumber,
+    original,
+    normalized,
+    type,
+    duplicateCount: 1,
+    suggestedCorrection: null as string | null,
+  }
 
-  if (type === 'CIN') return { ...common, ...validateCIN(normalized) }
-  if (type === 'LLPIN') return { ...common, ...validateLLPIN(normalized) }
+  if (type === 'Unknown') {
+    return {
+      ...common,
+      status: 'Invalid',
+      fields: [],
+      messages: ['Not a valid CIN or LLPIN'],
+      problemPositions: [],
+    }
+  }
+
+  const check = checkCandidate(normalized, type)
+  const hasInternalSpaces = /\S\s+\S/.test(original.trim())
+  if (hasInternalSpaces) {
+    check.warnings.push('Spaces inside the number were removed. Please recheck the number.')
+  }
+
+  const messages = check.problems.length
+    ? [type === 'CIN' ? 'Invalid CIN' : 'Invalid LLPIN', ...check.problems, ...check.warnings]
+    : check.warnings
+
   return {
     ...common,
-    status: 'Invalid format',
-    fields: [],
-    messages: ["We couldn't identify this as a CIN or LLPIN. Check the characters and expected format."],
+    status: check.problems.length ? 'Invalid' : check.warnings.length ? 'Valid with warning' : 'Valid',
+    fields: check.fields,
+    messages,
+    problemPositions: [...new Set(check.problemPositions)].sort((left, right) => left - right),
+    suggestedCorrection: check.problems.length ? suggestCorrection(normalized, type) : null,
   }
 }
 
@@ -229,10 +265,7 @@ export function validateBatch(rawInput: string): ValidationBatch {
     .filter(({ original }) => original.trim().length > 0)
 
   if (entries.length > 1000) {
-    return {
-      results: [],
-      error: 'You can check up to 1,000 identifiers at a time. Remove some entries and try again.',
-    }
+    return { results: [], error: 'There are more than 1,000 non-empty lines. Remove some lines, then check again.' }
   }
   if (entries.length === 0) {
     return { results: [], error: 'Enter at least one CIN or LLPIN to check.' }
@@ -247,9 +280,6 @@ export function validateBatch(rawInput: string): ValidationBatch {
     results: results.map((result) => ({
       ...result,
       duplicateCount: counts.get(result.normalized) ?? 1,
-      messages: counts.get(result.normalized)! > 1
-        ? [...result.messages, `This identifier appears ${counts.get(result.normalized)} times in this list.`]
-        : result.messages,
     })),
   }
 }

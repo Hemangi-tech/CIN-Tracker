@@ -4,38 +4,41 @@
 
 ## Product experience
 
-CIN Track helps people who work with corporate records check and understand CINs and LLPINs without needing technical knowledge. The first-time experience should make it clear what to enter, what the result means, and what the checker cannot verify.
+CIN Track helps CAs, lawyers, business owners, and other people without a technical background check CIN and LLPIN formats. The first-time experience explains the purpose of the checker and how to enter one number or a mixed list.
 
 ## Design principles
 
-- Make the primary task—enter one or more identifiers and check them—obvious on first visit.
+- Make the primary task—enter one or more numbers and check them—obvious on first visit.
 - Use plain language for instructions, statuses, decoded fields, and warnings.
-- Keep the user's original input visible alongside the result.
-- Show the limits of format checking clearly: a passing format check does not confirm an MCA record, company existence, or current status.
-- Keep results easy to scan when there are many entries. Preserve each entry's relationship to its result.
-- Support keyboard use and readable contrast, with clear focus states and labels.
-- Use responsive layouts that work on desktop and mobile without hiding important result details.
+- Keep the number entered visible alongside the checked value.
+- Show the scope note once: “We check the format only, not MCA records.”
+- Keep results as compact, expandable rows on larger screens and readable cards on phones. Show Company or LLP, listing status, state, year, company type, result, and line number on each row.
+- Support keyboard use and readable contrast, with clear focus states and visible labels. Status must include a word and an icon, not color alone.
+- Use responsive layouts that work on desktop and mobile without sideways scrolling or hiding the main result details.
 
 ## Branding and visual direction
 
 - **Brand name:** CIN Track
 - **Primary color direction:** Navy blue
-- **Typography:** Clear, readable type with distinct hierarchy for page title, instructions, status, decoded field labels, and supporting text.
-- **Status presentation:** Use visible text labels for Valid format, Invalid format, and Needs review. Color may reinforce status but must not be the only way to distinguish it.
-- **Layout:** Simple navigation and a focused checker screen. Use a wide input area for batch entry and a result layout that can adapt from a desktop table-like view to mobile-friendly stacked entries.
+- **Typography:** A professional system sans-serif stack with body text at least 14px and a clear hierarchy for titles, instructions, statuses, and field labels.
+- **Status presentation:** Use the labels Valid, Valid with warning, and Invalid. Color may reinforce status but must not be the only way to distinguish it.
+- **Layout:** A website-style shell with a spaced navigation header, full-width navy purpose section, input-first checker, helpful feature cards, and branded footer. At 1366×768, show the input and Check button without scrolling. Results expand for details and adapt to mobile cards.
+- **Purpose copy:** State clearly that CIN Track decodes supported CIN fields and checks LLPIN formats, including mixed lists.
+- **Feature cards:** Use consistent checkmark icons to make the practical benefits easy to scan.
 
-Exact color values, typefaces, spacing, component styling, and detailed screen layouts remain open for the design step. No additional product features are implied by this baseline.
+Use navy, blue, and off-white with strong contrast. The placeholder shows two examples and hides while the input has focus.
 
 ## Current screen flow
 
-1. Initial checker screen with CIN Track branding, concise instructions, a multiline input, and the format-check scope note.
-2. Results view with summary counts, filters, and one result per non-empty input line.
+1. Initial checker screen with CIN Track branding, a visible label, two placeholder examples, live line count, concise instructions, and the single format-check scope note.
+2. Results view with summary counts, filters, and one expandable row per non-empty input line.
 3. Browser-based CSV download for the checked submission.
-4. Reset returns the checker to its initial state and clears input, results, filters, and counts.
+4. Clear returns the checker to its initial state and clears input, results, filters, and counts.
+5. A helpful-features section summarizes mixed CIN/LLPIN batches, line tracking, space handling, examples, CSV export, and responsive use.
 
 ## Result content
 
-Each result should keep the original input visible and show its detected type, status, applicable messages, reliably decoded fields, and duplicate marker when applicable. Use the approved rules and exact messages in `CIN-LLPIN-validation-rules.md` as the source of truth for validation copy.
+Each result should show Company, LLP, or Unknown; line number; entered number; status; listing, state, year, and company type; applicable problems or warnings; and a duplicate badge when applicable. Expanded details show the checked number with incorrect characters highlighted and the industry code or registration number when available. For an LLP, show “Not applicable” for listing and “Not in LLPIN” for state, year, and company type. Use `CIN-LLPIN-validation-rules.md` as the source of truth for validation copy.
 
 ## Out of scope for this design baseline
 

@@ -1,22 +1,22 @@
-# CIN and LLPIN Checker: User Flow and Architecture
+# CIN Track: User Flow and Architecture
 
 ## 1. Product goal
 
-Provide an easy-to-use, responsive browser application for checking and decoding CINs and recognizing LLPINs. Users can submit one identifier or a list of up to 1,000 entries, understand format problems in plain language, review uncertain cases, and export batch results as CSV.
+Provide an easy-to-use, responsive browser application for checking CIN and LLPIN formats. Users can submit one number or a list of up to 1,000 non-empty lines, understand problems and warnings in plain language, and export batch results as CSV.
 
 The first version performs all work in the browser. It does not connect to MCA and does not confirm that an entity exists or is active.
 
 ## 2. User flow
 
-1. **Open the checker.** The initial page explains that users can enter one identifier per line, with up to 1,000 entries. A scope note says the tool checks format and does not confirm MCA registration.
-2. **Enter identifiers.** Users type one value or paste a multiline list. Empty lines are ignored. Input is not modified in place.
+1. **Open the checker.** The initial page explains its purpose and how to enter one CIN or LLPIN per line, including mixed lists of both. It displays the scope note once: “We check the format only, not MCA records.”
+2. **Enter numbers.** Users type one value or paste a multiline list. Empty lines are ignored. The entered value is preserved.
 3. **Submit.** The browser validates the non-empty entry count. If there are more than 1,000, it shows a submission-level message and asks the user to reduce the list.
-4. **Normalize and identify.** For each entry, the browser keeps the original string and creates a trimmed, uppercase checking value. It detects CIN candidates by 21-character length and LLPIN candidates by the agreed `AAA-0000` pattern.
-5. **Validate and decode.** The app applies the rules in `CIN-LLPIN-validation-rules.md`, decodes supported CIN fields, and reports LLPIN letter/numeric segments without assigning meanings to them.
+4. **Normalize and identify.** For each entry, the browser preserves the original and creates an uppercase checking value without whitespace. Internal spaces removed during checking produce a warning. CIN and LLPIN candidates are identified using the rules in `CIN-LLPIN-validation-rules.md`.
+5. **Validate and decode.** The app applies the agreed CIN and LLPIN rules, returns Valid, Valid with warning, or Invalid, decodes only CIN fields that pass their checks, and does not assign LLPIN segments meanings.
 6. **Mark duplicates.** Duplicate groups are found using normalized checking values. Every occurrence, including the first, gets a duplicate badge and count.
-7. **Review results.** The result area shows summary counts, filter controls, and a row/card for each non-empty input. Each item shows original input, detected type, primary status, all issues/review notes, decoded fields where reliable, and duplicate information.
+7. **Review results.** The result area shows summary counts, filters, and compact expandable rows that become cards on phones. Every row shows Company, LLP, or Unknown; listing; state; year; company type; result; and line number. Expanded details show the checked number with incorrect characters highlighted, industry code, registration number, problems or warnings, and any permitted suggestion.
 8. **Download CSV.** Users can export the currently checked results from the browser. The CSV includes all entries, whether filtered on screen or not, so filtering does not silently omit rows from the downloaded full result set.
-9. **Reset.** Reset clears input, results, filters, and summary counts and returns to the initial state.
+9. **Clear.** Clear removes input, results, filters, and summary counts and returns to the initial state.
 
 ## 3. Technology decisions
 
@@ -46,13 +46,12 @@ src/
     result.ts          Shared result/status/issue types
   data/
     state-codes.ts     Versioned state/UT reference data
-    nic-codes.ts       Versioned NIC reference data
     company-types.ts   Versioned CIN company-type reference data
   export/
     csv.ts             CSV serialization and download
 ```
 
-The code lists above must carry source/version metadata. If authoritative coverage is not settled for a particular code family, the validator should use Needs review for uncertain interpretations, subject to the explicit state-code rule in the validation document.
+The state-code and company-type lists must follow the exact accepted values in the validation rules. Industry codes are checked for five-digit shape only; there is no NIC lookup or Needs review result.
 
 ### Architecture flowchart
 
@@ -68,7 +67,6 @@ flowchart TD
     Detect --> Rules[TypeScript validation and decoding]
 
     StateData[(State and UT codes)] --> Rules
-    NICData[(NIC code reference)] --> Rules
     CompanyData[(CIN company-type codes)] --> Rules
 
     Rules --> Dedupe[Group normalized duplicates]
@@ -77,12 +75,12 @@ flowchart TD
     Results --> List[Responsive results list]
     Results --> CSV[CSV serializer and browser download]
 
-    UI --> Reset[Reset]
+    UI --> Reset[Clear]
     Reset --> Clear[Clear input, results, filters, and counts]
     Clear --> UI
 ```
 
-All processing, code references, and result state stay in the browser. There is no application server or MCA request in this release. The data nodes represent local, versioned reference data bundled with the application.
+All processing, accepted code lists, and result state stay in the browser. There is no application server or MCA request in this release.
 
 ## 5. Processing model
 
@@ -93,11 +91,11 @@ raw multiline input
   -> split into lines and preserve original values
   -> ignore blank lines
   -> enforce 1,000-entry limit
-  -> normalize each value for checking
+  -> remove whitespace and uppercase the checking value
   -> detect CIN / LLPIN / unknown candidate
   -> validate structure and known rules
   -> decode reliably supported fields
-  -> assign Valid format / Invalid format / Needs review
+  -> assign Valid / Valid with warning / Invalid
   -> group duplicates and attach duplicate markers
   -> compute summary counts
   -> render results and enable CSV export
@@ -109,10 +107,10 @@ Use a typed result model with at least:
 - original input
 - normalized input
 - detected identifier type (`CIN`, `LLPIN`, or `Unknown`)
-- primary status (`Valid format`, `Invalid format`, or `Needs review`)
-- decoded fields (raw value, label if reliable, and confidence/source where useful)
-- issue and review messages
-- duplicate flag and total occurrence count
+- result (`Valid`, `Valid with warning`, or `Invalid`)
+- decoded fields that pass their individual checks
+- problems, warnings, suggested correction, and character positions to highlight
+- duplicate total occurrence count, independent of the result
 
 Validation logic should not depend on React components or browser rendering, making it easier to review and reuse if a future server/API is introduced.
 
@@ -120,37 +118,37 @@ Validation logic should not depend on React components or browser rendering, mak
 
 The results page/section should contain:
 
-- A summary of total, Valid format, Invalid format, Needs review, and duplicate entry counts.
-- Filters for primary status and duplicates. Counts should describe the full submission; filtering changes visible rows only.
+- A summary of total, Valid, Valid with warning, Invalid, and duplicate entry counts.
+- Filters for result and duplicates. Counts describe the full submission; filtering changes visible rows only.
 - Every submitted non-empty entry, in input order.
-- Original input prominently visible. Normalized input may be shown as secondary detail for troubleshooting.
-- CIN fields displayed in the defined six-part order, with raw segments retained even when the label is unavailable.
-- LLPIN letter and numeric segments, plus the explicit note that semantic decoding is not included.
+- Original input prominently visible. The normalized checking value appears in expanded details.
+- Every row shows Company, LLP, or Unknown; listing status; state; year; and company type. LLP rows show “Not applicable” for listing and “Not in LLPIN” for state, year, and company type.
+- Expanded CIN details show industry code and registration number when valid. Highlight invalid characters and show permitted corrections as suggestions only.
 - Plain-language exact messages defined in `CIN-LLPIN-validation-rules.md`.
 - A persistent format-only scope note.
 
-Desktop may use a table-like layout. Mobile should use stacked result cards or another layout that avoids requiring horizontal scrolling for the essential status and issue text.
+Use compact expandable rows on desktop and cards on phones. Avoid horizontal scrolling at 360px.
 
 ## 7. CSV export
 
-Generate CSV entirely in the browser. Export all entries in the current submission, not only rows visible after filtering. Include columns for line number, original input, normalized input, detected type, status, duplicate flag, duplicate count, decoded fields, and issue/review messages.
+Generate CSV entirely in the browser. Export all entries in the current submission, not only rows visible after filtering. Use these columns in order: Line, Number entered, Number checked, Type, Result, Problem or warning, Suggested correction, Listing status, State, Year of incorporation, Company type, Industry code, Registration number, Times in list.
 
-Escape quotes, commas, and line breaks correctly. Treat user-controlled cell values safely so spreadsheet applications do not execute values as formulas. The file should not contain data from earlier submissions after Reset.
+Separate multiple problems or warnings with semicolons. For LLP rows, use “Not applicable” for listing, “Not in LLPIN” for state/year/company type, and leave industry code and registration number blank. For invalid CINs, include only fields that pass their checks; leave decoded fields blank for Unknown. Preserve leading zeroes in digit-only industry and registration values using Excel text formulas. Escape quotes, commas, and line breaks, and protect all user-entered text against spreadsheet formulas. The file should not contain data from earlier submissions after Clear.
 
 ## 8. Privacy and persistence
 
-No server receives the entered identifiers in this version. Do not retain input or results after Reset or page closure. Do not add analytics that capture identifier content. CSV content is created locally by the browser.
+No server receives the entered numbers in this version. Do not retain input or results after Clear or page closure. Do not add analytics that capture number content. CSV content is created locally by the browser.
 
 ## 9. Scope boundaries
 
 Included:
 
 - Single and batch entry, up to 1,000 non-empty lines.
-- Normalization for checking while preserving original input.
-- CIN structural checks, supported decoding, and recognized-code checks.
-- Provisional LLPIN pattern recognition and letter/numeric segment display.
-- Valid format, Invalid format, and Needs review results with specified messages.
-- Duplicate markers, filters, summary counts, browser CSV export, and Reset.
+- Whitespace removal and uppercase normalization for checking while preserving original input.
+- CIN rules for the 21-character format, accepted state and company-type values, incorporation year, and numeric fields.
+- LLPIN pattern validation with a non-zero numeric part.
+- Valid, Valid with warning, and Invalid results with specified messages.
+- Duplicate markers, filters, summary counts, browser CSV export, and Clear.
 - Responsive desktop/mobile interface.
 
 Not included in this version:
