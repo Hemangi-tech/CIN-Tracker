@@ -1,6 +1,6 @@
 # CIN and LLPIN validation rules
 
-**Status:** Product rules for the CINLens format checker. A format result does not verify MCA records.
+**Status:** Product rules for the CIN Track format checker. A format result does not verify MCA records.
 
 ## 1. What a result means
 
@@ -28,7 +28,7 @@ Warnings do not change a failed result from **Invalid**. Duplicate marking is in
 
 - A normalized line starting with `L` or `U`, with no hyphen and 18–24 characters, is a **CIN candidate**, including malformed candidates. This lets the checker explain the field-level problem.
 - A line matching or looking close to `AAA-1234` is an **LLPIN candidate**, including a missing hyphen or a wrong letter/digit in a field.
-- A line that does not identify cleanly as either type is **Unknown** and receives Invalid format with the type-detection message below. Do not guess a type from arbitrary partial matches.
+- A line that does not identify cleanly as either type is **Unknown** and receives an Invalid result with the type-detection message below. Do not guess a type from arbitrary partial matches.
 - CIN and LLPIN checks are independent; do not interpret an LLPIN as a CIN or vice versa.
 
 ## 3. CIN format and decoding
@@ -124,8 +124,8 @@ Mark every repeated normalized value with a **Duplicate** badge and include the 
 
 - No non-empty entries: Show a clear message asking for a CIN or LLPIN.
 - More than 1,000 non-empty entries: Show a clear message asking the user to reduce the number of lines.
-- Reset action: **“Reset”**
-- Reset confirmation is not required; reset clears the input, results, filters, and summary counts.
+- Clear action: **“Clear”**
+- Clear confirmation is not required; Clear removes the input, results, filters, and summary counts.
 
 ## 6. Edge-case and precedence behaviour
 

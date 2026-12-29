@@ -1,81 +1,76 @@
-C:\Users\HEMANGI kHURANA\Desktop\CIN tracker\CIN-Track-chat.md# CIN Track — Chat Record
+# CIN Track — Chat Record
 
-**Date:** 2026-12-29  
-**Record type:** Condensed project conversation record; this is not a verbatim transcript.
+**Updated:** 2026-12-30
+**Record type:** Condensed product and implementation record; not a verbatim transcript.
 
-## Project discovery
+## Project purpose
 
-The project owner described a web-based checker and decoder for Indian Corporate Identification Numbers (CINs) and Limited Liability Partnership Identification Numbers (LLPINs). It is intended for people who handle corporate records, contracts, invoices, and client information, including non-technical users.
+CIN Track is a browser-based format checker for Corporate Identification Numbers (CINs) and Limited Liability Partnership Identification Numbers (LLPINs). It is designed for CAs, lawyers, business owners, and other non-technical users. It does not check MCA records or confirm that an entity exists.
 
-The first release checks and explains identifier formats. It does not look up company or LLP records or claim that an entity exists. Registry lookup is future scope.
+## Current validation requirements
 
-## Agreed product requirements
+### Results and input
 
-- Accept one identifier or a list of up to 1,000 entries, one per line.
-- Ignore blank lines, trim surrounding whitespace, and normalize lowercase letters for checking while preserving the original input for display.
-- Process all entries in a batch; keep duplicates visible and mark every occurrence, including the first.
-- Let users review results on screen and download batch results as CSV.
-- Reset clears the input, results, filters, and counts.
-- Make the app responsive and easy to navigate for first-time, non-technical users.
-- Use the brand name **CIN Track** and a navy-blue visual direction. No sign-in or sign-up.
-
-### Result statuses
-
-- **Valid format:** all applicable structural and recognized-code checks pass. This does not confirm an MCA record.
-- **Invalid format:** a definite structural or confirmed rule is violated. Explain the issue and suggest what to recheck where possible.
-- **Needs review:** the structure parses, but a code or combination cannot be confidently interpreted. Show reliably decoded fields, preserve the raw value, and explain what needs verification. Unfamiliar or historically uncertain cases should not be marked invalid by default.
-
-## Identifier handling baseline
+- Every non-empty line receives one result: **Valid**, **Valid with warning**, or **Invalid**.
+- Valid means all applicable rules pass; company existence is not checked. Valid with warning means the rules pass, but the user should recheck a specified warning. Any failed rule means Invalid.
+- Accept one number or a mixed CIN/LLPIN list of up to 1,000 non-empty lines. Ignore blank lines. If the limit is exceeded, check none of the batch and show a clear message.
+- Preserve the entered value. For checking, remove whitespace and convert lowercase letters to uppercase. Removed whitespace produces a warning; lowercase alone does not.
+- Mark all occurrences of normalized duplicates, including the first. A duplicate badge and count never change the result.
 
 ### CIN
 
-The working CIN layout is 21 characters:
+A CIN has 21 letters or digits:
 
-| Positions | Field |
-|---|---|
-| 1 | Listing status: `L` or `U` |
-| 2–6 | Five-digit NIC / industry code |
-| 7–8 | Two-letter state code |
-| 9–12 | Four-digit incorporation year |
-| 13–15 | Three-letter company type code |
-| 16–21 | Six-digit ROC registration number |
+| Positions | Field | Rule |
+|---|---|---|
+| 1 | Listing | `L` or `U` |
+| 2–6 | Industry code | Five digits; no NIC lookup or warning |
+| 7–8 | State | `AN AP AR AS BR CG CH CT DD DL DN GA GJ HP HR JH JK KA KL LA LD MH ML MN MP MZ NL OD OR PB PY RJ SK TG TN TR TS UK UP UR UT WB PN TZ DC ME MR UW WR` |
+| 9–12 | Year of incorporation | 1850 through the current year |
+| 13–15 | Company type | `PLC PTC OPC NPL FTC FLC GOI SGC GAP GAT ULL ULT` |
+| 16–21 | Registration number | Six digits, not all zero |
 
-Invalid examples include incorrect field shapes, unrecognized state codes, year `0000`, and future years. Unknown NIC or company-type codes receive Needs review unless a confirmed rule proves a definite violation. All reliably decodable segments remain visible.
+Show decoded fields only when each field passes its own check. Preserve leading zeroes. Warnings apply only to `L` with `OPC` or `PTC`, state `OR`, `UR`, `CT`, or `UT`, and whitespace removed from inside the number.
 
-### LLPIN
+For length errors, report the actual and required character counts. Otherwise identify the exact failed field and highlight incorrect characters.
 
-The provisional recognition format is `AAA-0000` (three letters, a hyphen, four digits). The app displays the letter and numeric segments but does not assign semantic meanings to them. LLPIN semantic decoding remains future scope.
+### LLPIN and type detection
 
-## Architecture and user flow
+- LLPIN format is exactly three letters, a hyphen, and four digits; the four digits cannot all be zero.
+- For LLPINs, listing is **Not applicable**; state, year, and company type are **Not in LLPIN**; industry code and registration number are blank. Do not assign semantic meanings to LLPIN segments.
+- A no-hyphen value beginning with `L` or `U` and having 18–24 characters is a CIN candidate. Its category message is **“Invalid CIN”**.
+- A value that looks close to `AAA-1234` is an LLPIN candidate. Its category message is **“Invalid LLPIN”**.
+- Other input is Unknown and receives **“Not a valid CIN or LLPIN”**.
+- Suggest corrections only for one-character `O/0`, `I/1`, `S/5`, `B/8`, or `@/A` mix-ups, and only if the corrected value passes all rules. Never change input automatically.
 
-The approved first version uses React and TypeScript in the browser. It has no application server, database, account system, or MCA lookup. Input, validation, result state, and CSV generation run client-side.
+## Interface and architecture
 
-The user enters identifiers, submits, sees status and decoded fields, reviews summary counts and filters, downloads a CSV for a batch, and uses Reset to start over. The CSV contains the full result set regardless of active filters.
+The app is React and TypeScript, client-side only, with no MCA lookup, backend, database, or accounts. Its scope note appears once: **“We check the format only, not MCA records.”**
 
-## Design direction
+The CIN Track experience uses a navy, blue, and off-white website design, professional typography, a compact header, purpose and instructions at the top, visible multiline input, two-example placeholder, **Try an example**, line count, **Check**, **Clear**, and text-based **Show info** / **Hide info**. Results are compact expandable rows and mobile cards without sideways scrolling. The site includes checkmark-led feature cards and a footer.
 
-The first-time experience should make the main task clear, use plain-language labels and warnings, keep original inputs visible, and explain format-check limitations. Typography should be readable, contrast and keyboard focus should be clear, and the layout should adapt to mobile and desktop. Detailed color values and screen styling remain open for later review.
+Every result shows the type, listing, state, year, company type, result, and line number. Expanded details include the checked value, highlighted problems, permitted suggestion, industry code, registration number, and warnings where applicable.
 
-## Implementation milestones
+## CSV requirements
 
-1. Created the validation-rules document and architecture/user-flow document.
-2. Added a Mermaid architecture flowchart.
-3. Created `design.md` and `progress.md` to capture the visual direction and project history.
-4. Built the responsive, static form UI preview with placeholder input and results.
-5. Added browser-side batch submission, CIN/LLPIN detection, validation messages, decoding, duplicate marking, summaries, filters, CSV export, and Reset.
-6. Made CSV export batch-only and guarded the exporter against single-result calls.
-7. Ran in-memory validation and CSV checks. Validation cases covered CIN segments, statuses, LLPIN cases, normalization, duplicates, mixed batches, blank lines, and the 1,000-entry limit. CSV checks covered batch gating, full-row output, formula safety, quoting, and object-URL cleanup. TypeScript compilation passed. Browser pointer/keyboard automation was not available, so the UI was not manually clicked through by the assistant.
-8. Created local Git commit `57b9bb9` (`Build CIN Track validation prototype`). The commit contains the 16 reviewed project files. `node_modules/` was excluded and remains untracked. No push was made.
+Columns, in order:
 
-## Working instructions from the project owner
+`Line, Number entered, Number checked, Type, Result, Problem or warning, Suggested correction, Listing status, State, Year of incorporation, Company type, Industry code, Registration number, Times in list`
 
-- Create, edit, and delete files only with approval, except `progress.md`, which is approved for ongoing progress updates.
-- The assistant may read `progress.md`, `design.md`, and `architecture-user-flow.md` without asking. Write access to those standing documents is limited to `progress.md`.
-- Work on only the approved files for the current step. Ask before inspecting or changing other feature files when needed.
-- Work on one feature at a time, finish it before moving on, and wait for the owner's instruction before starting the next step.
-- Do not add scope or change the approved architecture without discussing it and receiving approval. Suggestions are welcome.
-- Log each completed step, changed files, and reasoning in `progress.md`.
-- Create Git commits when requested. Never push without explicit instruction.
+Use one value per column and semicolons between multiple messages. Type is Company, LLP, or Unknown; result uses the exact on-screen verdict. For invalid CINs, include only fields that pass their checks; leave unknown decoded fields blank. LLP fields use the placeholders above. Protect all user-entered text against spreadsheet formulas. For digit-only industry and registration values, use Excel text formulas such as `="019786"` to preserve leading zeroes. Export all checked rows regardless of active filters.
+
+## Implementation and verification history
+
+The original prototype was committed locally as `57b9bb9` (`Build CIN Track validation prototype`). Its earlier Valid format / Invalid format / Needs review statuses and NIC review behavior were replaced by the current rules above; those are historical, not current requirements.
+
+The implemented application includes client-side CIN validation and decoding, LLPIN format validation, batch results, duplicate badges, character highlighting, restricted correction suggestions, responsive CIN Track UI, and the specified CSV format.
+
+`tests/validation.test.mjs` contains 13 automated Node tests, including the requested examples (`L17110MH1973PLC019786`, `AAA-1234`, `L72900DL2018PTC334567`, `L17110MH1973PLC01978`, `L17110XX1973PLC019786`, `L17110MH2027PLC019786`, `AB1-2345`, `INVALID-CIN`, and `@AA-1234`), warning cases, duplicate verdict independence, CSV/result-data consistency, leading zeroes, and formula protection. The last verified `npm.cmd test` and `npm.cmd run build` both passed. Browser checks confirmed the input and Check button fit at 1366×768 and no horizontal overflow at 360px.
+
+## Project working agreements
+
+- Keep changes within the approved request and update `progress.md` after completed work.
+- Create local commits when requested; never push without explicit instruction.
 
 ## References consulted
 

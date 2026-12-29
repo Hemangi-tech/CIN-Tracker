@@ -28,6 +28,14 @@ CIN Track helps CAs, lawyers, business owners, and other people without a techni
 
 Use navy, blue, and off-white with strong contrast. The placeholder shows two examples and hides while the input has focus.
 
+### Current copy and interaction
+
+- The hero headline is **“CIN & LLPIN, clear at a glance.”** Explain that users can decode CIN fields and check LLPIN format, including both in one list.
+- Put the purpose and first-time instructions above the checker. Tell users to enter one or more numbers, one per line.
+- Keep the visible input label, two-example placeholder, **Try an example**, live line count, **Check**, and **Clear** controls.
+- Use **Show info** / **Hide info** text for the expandable explanation instead of an icon-only control.
+- Include a short checkmark-led features section and a branded footer. Avoid repeated claims and technical wording.
+
 ## Current screen flow
 
 1. Initial checker screen with CIN Track branding, a visible label, two placeholder examples, live line count, concise instructions, and the single format-check scope note.
